@@ -162,14 +162,18 @@ export function LegacyPreview({
 export function LegacyRecords({
   records = [],
   initialCompany = "",
+  initialDelivery = "",
+  initialSearch = "",
   companies,
   employees,
   onEdit,
   busy,
   error,
 }) {
-  const [search, setSearch] = useState(""),
+  const [search, setSearch] = useState(initialSearch),
     [company, setCompany] = useState(initialCompany),
+    [delivery,setDelivery]=useState(initialDelivery),
+    [limit,setLimit]=useState(50),
     [edit, setEdit] = useState(null),
     [reason, setReason] = useState("");
   useEffect(() => {
@@ -201,6 +205,7 @@ export function LegacyRecords({
   const filtered = records.filter(
     (r) =>
       (!company || r.company === company) &&
+      (!delivery || (r.delivery === delivery && r.kind === "device-order")) &&
       (!search ||
         [
           r.client,
@@ -209,7 +214,7 @@ export function LegacyRecords({
           r.notes,
           r.employee,
           ...(r.serials || []),
-        ].some((x) => x?.toLowerCase().includes(search.toLowerCase()))),
+        ].some((x) => String(x ?? "").toLowerCase().includes(search.trim().toLowerCase()))),
   );
   return (
     <section className="panel">
@@ -231,14 +236,14 @@ export function LegacyRecords({
             aria-label="חיפוש ברשומות"
             placeholder="חיפוש לקוח, דגם או עובד…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {setSearch(e.target.value);setLimit(50)}}
           />
         </label>
         <label className="select-box">
           <select
             aria-label="סינון רשומות לפי חברה"
             value={company}
-            onChange={(e) => setCompany(e.target.value)}
+            onChange={(e) => {setCompany(e.target.value);setLimit(50)}}
           >
             <option value="">כל החברות</option>
             {companies.map((c) => (
@@ -246,8 +251,11 @@ export function LegacyRecords({
             ))}
           </select>
         </label>
+        <label className="select-box"><select aria-label="סינון לפי מסירה" value={delivery} onChange={e=>{setDelivery(e.target.value);setLimit(50)}}><option value="">כל מצבי המסירה</option>{Object.entries(legacyDelivery).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        {(search||company||delivery)&&<button className="text-btn" onClick={()=>{setSearch("");setCompany("");setDelivery("");setLimit(50)}}>ניקוי סינון</button>}
       </div>
-      <div className="table-scroll">
+      <div className="table-tools"><span>{filtered.length.toLocaleString("he-IL")} רשומות תואמות</span></div>
+      <div className="table-scroll legacy-list">
         <table>
           <thead>
             <tr>
@@ -265,18 +273,18 @@ export function LegacyRecords({
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => (
+            {filtered.slice(0,limit).map((r) => (
               <tr key={r.id}>
-                <td>{r.client || "—"}</td>
-                <td>{r.company}</td>
-                <td>{r.model || legacyTypes[r.kind]}</td>
-                <td>{r.quantity ?? "—"}</td>
-                <td>{r.orderDate || "—"}</td>
-                <td>{legacyDelivery[r.delivery]}</td>
-                <td>{r.payment || "—"}</td>
-                <td>{r.priceRaw || "—"}</td>
-                <td>{r.employee || "טרם שויך"}</td>
-                <td>
+                <td data-label="לקוח">{r.client || "—"}</td>
+                <td data-label="חברה">{r.company}</td>
+                <td data-label="דגם / סוג">{r.model || legacyTypes[r.kind]}</td>
+                <td data-label="כמות">{r.quantity ?? "—"}</td>
+                <td data-label="תאריך הזמנה">{r.orderDate || "—"}</td>
+                <td data-label="מסירה">{legacyDelivery[r.delivery]}</td>
+                <td data-label="תשלום">{r.payment || "—"}</td>
+                <td data-label="מחיר">{r.priceRaw || "—"}</td>
+                <td data-label="עובד">{r.employee || "טרם שויך"}</td>
+                <td data-label="פרטי מקור">
                   <details className="source-details">
                     <summary>כל הפרמטרים</summary>
                     <div>
@@ -314,7 +322,7 @@ export function LegacyRecords({
                         setReason("");
                       }}
                     >
-                      <Pencil size={16} />
+                      <Pencil size={16} /><span className="row-text">עריכת רשומה</span>
                     </button>
                   )}
                 </td>
@@ -322,6 +330,7 @@ export function LegacyRecords({
             ))}
           </tbody>
         </table>
+        {records.length > 0 && !filtered.length && <div className="empty"><Search size={30}/><h3>לא נמצאו רשומות תואמות</h3><p>אפשר לנקות את הסינון ולנסות שוב.</p></div>}
         {!records.length && (
           <div className="empty">
             <FileSpreadsheet size={32} />
@@ -333,6 +342,7 @@ export function LegacyRecords({
           </div>
         )}
       </div>
+      {filtered.length>limit && <div className="load-more"><button className="secondary" onClick={()=>setLimit(n=>n+50)}>הצגת 50 רשומות נוספות</button><span>מוצגות {limit} מתוך {filtered.length}</span></div>}
       {edit && (
         <div className="modal-overlay">
           <form

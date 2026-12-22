@@ -108,7 +108,9 @@ function App() {
     [mobile, setMobile] = useState(false),
     [scanner, setScanner] = useState(null),
     [passwordDone, setPasswordDone] = useState(false),
-    [inventoryView, setInventoryView] = useState(null);
+    [inventoryView, setInventoryView] = useState(null),
+    [sheetDelivery, setSheetDelivery] = useState(""),
+    [quickSearch, setQuickSearch] = useState("");
   useEffect(() => {
     if (!backend) {
       try {
@@ -218,7 +220,10 @@ function App() {
   }
   function navigate(p, filters = {}) {
     setPage(p);
-    setInventoryView(filters.status ? "serial" : null);
+    setInventoryView(filters.status || filters.employee ? "serial" : filters.view || null);
+    setSheetDelivery(filters.delivery || "");
+    setQuickSearch("");
+    window.scrollTo(0, 0);
     setSearch("");
     setStatus(filters.status || "");
     setEmployee(filters.employee || "");
@@ -262,7 +267,7 @@ function App() {
         d.company,
         d.batch,
         ...Object.values(d.attributes || {}),
-      ].some((v) => v?.toLowerCase().includes(search.toLowerCase()))) &&
+      ].some((v) => String(v ?? "").toLowerCase().includes(search.trim().toLowerCase()))) &&
     (!company || d.company === company) &&
     (!status || d.status === status) &&
     (!employee || d.employee === employee);
@@ -333,6 +338,7 @@ function App() {
   return (
     <CatalogContext.Provider value={catalogLists(catalog)}>
       <div className="app">
+        <a className="skip-content" href="#main-content">דילוג לתוכן הראשי</a>
         <aside className={"sidebar " + (mobile ? "open" : "")}>
           <a
             className="brand"
@@ -358,8 +364,7 @@ function App() {
               <small>{companies.length} חברות · מחסן משותף</small>
             </div>
           </div>
-          <div className="nav-label">סביבת עבודה</div>
-          <nav>
+          <nav aria-label="ניווט ראשי">
             {nav
               .filter(
                 ([id]) =>
@@ -367,9 +372,12 @@ function App() {
                   !["receive", "companies", "settings", "import"].includes(id),
               )
               .map(([id, title, Icon]) => (
+                <React.Fragment key={id}>
+                  {({overview:"מלאי ותפעול", team:"ארגון", returns:"מעקב ושירות", import:"ניהול הנתונים"})[id] && <div className="nav-label">{({overview:"מלאי ותפעול", team:"ארגון", returns:"מעקב ושירות", import:"ניהול הנתונים"})[id]}</div>}
                 <button
                   key={id}
                   className={page === id ? "selected" : ""}
+                  aria-current={page === id ? "page" : undefined}
                   onClick={() => navigate(id)}
                 >
                   <Icon size={20} />
@@ -378,6 +386,7 @@ function App() {
                     <em>{counts.inspection + counts.repair}</em>
                   )}
                 </button>
+                </React.Fragment>
               ))}
           </nav>
           <div className="sidebar-bottom">
@@ -415,7 +424,8 @@ function App() {
               <button
                 className="mobile-toggle"
                 aria-label="פתיחת תפריט"
-                onClick={() => setMobile(true)}
+                aria-expanded={mobile}
+                onClick={() => setMobile(!mobile)}
               >
                 <Menu />
               </button>
@@ -439,7 +449,7 @@ function App() {
               </button>
             </div>
           </header>
-          <main>
+          <main id="main-content">
             <div className="page-heading">
               <div>
                 <div className="eyebrow">REXTON / INVENTORY</div>
@@ -481,7 +491,7 @@ function App() {
                         setScanner(null);
                         if (device) setModal({ kind: "detail", device });
                         else {
-                          navigate("inventory");
+                          navigate("inventory", {view: "serial"});
                           setSearch(value);
                           setToast("הקוד לא נמצא במלאי הנגיש לך");
                         }
@@ -492,10 +502,10 @@ function App() {
                   <ScanBarcode size={18} />
                   סריקת ברקוד
                 </button>
-                {["overview", "inventory"].includes(page) && (
+                {(page === "overview" || (page === "inventory" && currentInventoryView === "serial")) && (
                   <button className="secondary" onClick={exportCSV}>
                     <Download size={17} />
-                    ייצוא מלאי
+                    ייצוא לפי מספר סידורי
                   </button>
                 )}
                 {admin && page !== "receive" && (
@@ -530,11 +540,19 @@ function App() {
             )}
             {page === "overview" && (
               <>
+                <section className="quick-workspace" aria-label="גישה מהירה">
+                  <div className="quick-intro"><span className="quick-kicker"><Search size={16}/> חיפוש מהיר</span><h2>מה מחפשים במלאי?</h2><p>חפשו לפי מספר סידורי, ברקוד, דגם או שם לקוח, גם ברשומות מהגיליון.</p></div>
+                  <form className="quick-find" onSubmit={e=>{e.preventDefault(); const q=quickSearch.trim(); if(!q)return; const exact=data.devices.find(d=>[d.serial,d.barcode].some(v=>String(v??"").toLowerCase()===q.toLowerCase())); if(exact){setModal({kind:"detail",device:exact});return;} const includes=v=>String(v??"").toLowerCase().includes(q.toLowerCase()); const serialMatch=data.devices.some(d=>[d.serial,d.barcode,d.model,d.client,d.company,d.employee].some(includes)); const sheetMatch=(data.legacy||[]).some(r=>[r.client,r.model,r.company,r.employee,r.notes,...(r.serials||[])].some(includes)); navigate("inventory",{view:!serialMatch&&sheetMatch?"sheet":"serial"});setSearch(q);}}>
+                    <label className="search-box"><Search size={20}/><input aria-label="חיפוש מהיר לפי מספר סידורי או דגם" placeholder="למשל מספר סידורי או דגם" value={quickSearch} onChange={e=>setQuickSearch(e.target.value)}/></label>
+                    <button className="primary" disabled={!quickSearch.trim()}>חיפוש</button>
+                  </form>
+                  <div className="quick-shortcuts"><button onClick={()=>navigate("inventory",{view:"serial"})}><Package size={17}/> מלאי לפי סידורי <ChevronLeft size={14}/></button><button onClick={()=>navigate("inventory",{view:"sheet"})}><History size={17}/> הזמנות מהגיליון <ChevronLeft size={14}/></button><button onClick={()=>navigate("team")}><Users size={17}/> מלאי אצל עובדים <ChevronLeft size={14}/></button></div>
+                </section>
                 <section className="metrics">
                   {(sheetOrders.length ? [
                     [sheetUnits,"מכשירים בגיליון","לפי הכמויות בקובץ החברה",Package,"sheet"],
-                    [units(sheetOrders.filter(r=>r.delivery==="delivered")),"נמסרו לפי הגיליון","כמות מכשירים שסומנו כנמסרו",ClipboardCheck,"sheet"],
-                    [units(sheetOrders.filter(r=>r.delivery==="pending")),"ממתינים למסירה","לפי הסטטוס שנרשם בקובץ",Users,"sheet"],
+                    [units(sheetOrders.filter(r=>r.delivery==="delivered")),"נמסרו לפי הגיליון","כמות מכשירים שסומנו כנמסרו",ClipboardCheck,"delivered-sheet"],
+                    [units(sheetOrders.filter(r=>r.delivery==="pending")),"ממתינים למסירה","לפי הסטטוס שנרשם בקובץ",Users,"pending-sheet"],
                     [active.length,"מעקב לפי מספר סידורי","מכשירים שנרשמו בנפרד במערכת",Box,"serial"],
                   ] : [
                     [
@@ -570,7 +588,7 @@ function App() {
                       key={label}
                       className={"metric " + (i === 0 ? "main-metric" : "")}
                       onClick={() => {
-                        navigate("inventory", {status:["sheet","serial","all"].includes(s)?"":s});
+                        navigate("inventory", {status:["sheet","serial","all","delivered-sheet","pending-sheet"].includes(s)?"":s, view:["sheet","delivered-sheet","pending-sheet"].includes(s)?"sheet":s==="serial"||s==="all"?"serial":undefined, delivery:s==="delivered-sheet"?"delivered":s==="pending-sheet"?"pending":""});
                         if(["sheet","serial"].includes(s))setInventoryView(s);
                       }}
                     >
@@ -730,12 +748,12 @@ function App() {
                 <section className="panel inventory-panel">
                   <div className="panel-head">
                     <div>
-                      <h2>מבט על המלאי</h2>
+                      <h2>מלאי לפי מספר סידורי</h2>
                       <p>המכשירים שלך, במקום אחד</p>
                     </div>
                     <button
                       className="text-btn"
-                      onClick={() => navigate("inventory")}
+                      onClick={() => navigate("inventory",{view:"serial"})}
                     >
                       לכל המכשירים
                       <ChevronLeft size={15} />
@@ -784,8 +802,8 @@ function App() {
               </>
             )}
             {page === "inventory" && <div className="inventory-switch" role="group" aria-label="סוג מעקב מלאי">
-              <button className={currentInventoryView==="sheet"?"primary":"secondary"} aria-pressed={currentInventoryView==="sheet"} onClick={()=>setInventoryView("sheet")}>מכשירים מהגיליון · {sheetUnits}</button>
-              <button className={currentInventoryView==="serial"?"primary":"secondary"} aria-pressed={currentInventoryView==="serial"} onClick={()=>setInventoryView("serial")}>לפי מספר סידורי · {active.length}</button>
+              <button className={currentInventoryView==="sheet"?"primary":"secondary"} aria-pressed={currentInventoryView==="sheet"} onClick={()=>{setInventoryView("sheet");setSheetDelivery("");setStatus("");setEmployee("");}}>מכשירים מהגיליון · {sheetUnits}</button>
+              <button className={currentInventoryView==="serial"?"primary":"secondary"} aria-pressed={currentInventoryView==="serial"} onClick={()=>{setInventoryView("serial");setSheetDelivery("");}}>לפי מספר סידורי · {active.length}</button>
             </div>}
             {(page === "returns" || (page === "inventory" && currentInventoryView === "serial")) && (
               <section className="panel inventory-panel">
@@ -875,7 +893,7 @@ function App() {
                       });
                     }
                     setToast(`${items.length} מכשירים נקלטו במחסן`);
-                    navigate("inventory");
+                    navigate("inventory", {view: "serial"});
                   })
                 }
               />
@@ -1010,8 +1028,10 @@ function App() {
             )}
             {(page === "legacy" || (page === "inventory" && currentInventoryView === "sheet")) && (
               <LegacyRecords
-                key={page+company}
+                key={page+company+sheetDelivery}
                 initialCompany={company}
+                initialDelivery={sheetDelivery}
+                initialSearch={search}
                 records={data.legacy || []}
                 companies={companies}
                 employees={employees}
@@ -1262,6 +1282,10 @@ function App() {
             </footer>
           </main>
         </div>
+        <div className="mobile-dock" aria-label="קיצורי דרך לנייד">
+          {nav.filter(([id])=>["overview","inventory","receive","returns"].includes(id)&&(admin||id!=="receive")).map(([id,title,Icon])=><button key={id} aria-current={page===id?"page":undefined} onClick={()=>navigate(id)}><Icon size={22}/><span>{{overview:"בית",inventory:"מכשירים",receive:"קליטה",returns:"החזרות"}[id]}</span></button>)}
+          <button onClick={()=>setMobile(!mobile)} aria-expanded={mobile}><Menu size={22}/><span>עוד</span></button>
+        </div>
         {modal && (
           <div
             className="modal-overlay"
@@ -1457,8 +1481,12 @@ function FilterBar({
   );
 }
 function DeviceTable({ devices, onOpen }) {
+  const [limit,setLimit]=useState(50), [sort,setSort]=useState("default");
+  const sorted=sort==="default"?devices:[...devices].sort((a,b)=>String(a[sort]??"").localeCompare(String(b[sort]??""),"he",{numeric:true}));
   return (
-    <div className="table-scroll">
+    <>
+    {devices.length>6 && <div className="table-tools"><span>{devices.length.toLocaleString("he-IL")} מכשירים</span><label>מיון <select aria-label="מיון מכשירים" value={sort} onChange={e=>{setSort(e.target.value);setLimit(50)}}><option value="default">לפי סדר קיים</option><option value="serial">מספר סידורי</option><option value="model">דגם</option><option value="company">חברה</option><option value="employee">עובד</option></select></label></div>}
+    <div className="table-scroll device-list">
       <table>
         <thead>
           <tr>
@@ -1471,7 +1499,7 @@ function DeviceTable({ devices, onOpen }) {
           </tr>
         </thead>
         <tbody>
-          {devices.map((d) => (
+          {sorted.slice(0, limit).map((d) => (
             <tr key={d.id}>
               <td>
                 <button className="device-cell" onClick={() => onOpen(d)}>
@@ -1486,14 +1514,14 @@ function DeviceTable({ devices, onOpen }) {
                   </span>
                 </button>
               </td>
-              <td>
+              <td data-label="חברה">
                 <span
                   className={"company-label " + (!d.company ? "muted" : "")}
                 >
                   {shortCompany(d.company)}
                 </span>
               </td>
-              <td>
+              <td data-label="עובד אחראי">
                 {d.employee ? (
                   <span className="employee-label">
                     <span className="avatar mini">{d.employee[0]}</span>
@@ -1503,8 +1531,8 @@ function DeviceTable({ devices, onOpen }) {
                   <span className="muted">—</span>
                 )}
               </td>
-              <td>{d.client || <span className="muted">—</span>}</td>
-              <td>
+              <td data-label="לקוח">{d.client || <span className="muted">—</span>}</td>
+              <td data-label="מצב">
                 <Badge status={d.status} />
               </td>
               <td>
@@ -1513,7 +1541,7 @@ function DeviceTable({ devices, onOpen }) {
                   aria-label={`פתיחת מכשיר ${d.serial}`}
                   onClick={() => onOpen(d)}
                 >
-                  <ChevronLeft size={18} />
+                  <span className="row-text">פתיחת כרטיס</span><ChevronLeft size={18} />
                 </button>
               </td>
             </tr>
@@ -1528,6 +1556,8 @@ function DeviceTable({ devices, onOpen }) {
         </div>
       )}
     </div>
+    {devices.length>limit && <div className="load-more"><button className="secondary" onClick={()=>setLimit(n=>n+50)}>הצגת 50 מכשירים נוספים</button><span>מוצגים {Math.min(limit,devices.length)} מתוך {devices.length}</span></div>}
+    </>
   );
 }
 function DeviceDetail({ device: d, events, admin, onAction, onEdit }) {
@@ -2028,6 +2058,7 @@ function Receive({ busy, onSubmit, onScan }) {
 function Login({ error, onError }) {
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
+    [showPassword,setShowPassword] = useState(false),
     [busy, setBusy] = useState(false);
   async function login(e) {
     e.preventDefault();
@@ -2062,13 +2093,14 @@ function Login({ error, onError }) {
             <input
               dir="ltr"
               required
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
-          {error && <div className="error">{error}</div>}
+          <label className="check-field login-show"><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/> הצגת סיסמה</label>
+          {error && <div className="error" role="alert">{error}</div>}
           <button className="primary full" disabled={busy}>
             {busy ? "מתחבר…" : "כניסה למערכת"}
           </button>
