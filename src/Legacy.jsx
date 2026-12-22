@@ -164,6 +164,7 @@ export function LegacyRecords({
   initialCompany = "",
   initialDelivery = "",
   initialSearch = "",
+  hiddenColumns = [],
   companies,
   employees,
   onEdit,
@@ -265,10 +266,10 @@ export function LegacyRecords({
               <th>כמות</th>
               <th>תאריך הזמנה</th>
               <th>מסירה</th>
-              <th>תשלום</th>
-              <th>מחיר בגיליון</th>
-              <th>עובד</th>
-              <th>פרטי מקור</th>
+              <th hidden={hiddenColumns.includes("payment")}>תשלום</th>
+              <th hidden={hiddenColumns.includes("price")}>מחיר בגיליון</th>
+              <th hidden={hiddenColumns.includes("employee")}>עובד</th>
+              <th hidden={hiddenColumns.includes("source")}>פרטי מקור</th>
               <th />
             </tr>
           </thead>
@@ -281,10 +282,10 @@ export function LegacyRecords({
                 <td data-label="כמות">{r.quantity ?? "—"}</td>
                 <td data-label="תאריך הזמנה">{r.orderDate || "—"}</td>
                 <td data-label="מסירה">{legacyDelivery[r.delivery]}</td>
-                <td data-label="תשלום">{r.payment || "—"}</td>
-                <td data-label="מחיר">{r.priceRaw || "—"}</td>
-                <td data-label="עובד">{r.employee || "טרם שויך"}</td>
-                <td data-label="פרטי מקור">
+                <td data-label="תשלום" hidden={hiddenColumns.includes("payment")}>{r.payment || "—"}</td>
+                <td data-label="מחיר" hidden={hiddenColumns.includes("price")}>{r.priceRaw || "—"}</td>
+                <td data-label="עובד" hidden={hiddenColumns.includes("employee")}>{r.employee || "טרם שויך"}</td>
+                <td data-label="פרטי מקור" hidden={hiddenColumns.includes("source")}>
                   <details className="source-details">
                     <summary>כל הפרמטרים</summary>
                     <div>

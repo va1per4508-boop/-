@@ -62,7 +62,9 @@ import { AdminSettings, EditDevice } from "./Admin";
 import ImportConsole from "./ImportConsole";
 import { LegacyRecords } from "./Legacy";
 import "./style.css";
-const nav = [
+import Preferences from "./Preferences";
+import {loadPrefs, savePrefs, normalizePrefs, preferenceStyle} from "./preferences";
+const baseNav = [
   ["overview", "תמונת מצב", LayoutDashboard],
   ["inventory", "כל המכשירים", Package],
   ["receive", "קליטת מלאי", PackagePlus],
@@ -73,6 +75,7 @@ const nav = [
   ["import", "ייבוא מגיליון", FileUp],
   ["legacy", "רשומות מהגיליון", History],
   ["settings", "ניהול ועריכה", Settings],
+  ["preferences","התאמת המערכת",SlidersHorizontal],
 ];
 const fmt = (d) =>
   !d || Number.isNaN(new Date(d).getTime())
@@ -110,7 +113,19 @@ function App() {
     [passwordDone, setPasswordDone] = useState(false),
     [inventoryView, setInventoryView] = useState(null),
     [sheetDelivery, setSheetDelivery] = useState(""),
-    [quickSearch, setQuickSearch] = useState("");
+    [quickSearch, setQuickSearch] = useState(""),
+    [prefs,setPrefs]=useState(()=>loadPrefs()),
+    [prefsDirty,setPrefsDirty]=useState(false),
+    [lastSynced,setLastSynced]=useState(null);
+  const nav=baseNav.map(([id,title,Icon])=>[id,prefs.navLabels[id]||title,Icon]);
+  const widgetProps=id=>({hidden:prefs.hiddenWidgets.includes(id),style:{order:prefs.widgetOrder.indexOf(id)}});
+  useEffect(()=>{if(backend&&session?.user){setPrefs(loadPrefs(session.user.id,session.user.user_metadata?.inventory_ui));}else if(!backend){setPrefs(loadPrefs());}},[session?.user?.id]);
+  async function savePreferences(value){
+    const next=normalizePrefs(value);
+    if(backend){if(!session?.user)throw new Error("יש להתחבר מחדש");const {error}=await backend.auth.updateUser({data:{inventory_ui:next}});if(error)throw new Error("לא ניתן לשמור בחשבון. ההגדרות הקודמות נשמרו.");}
+    try {savePrefs(session?.user?.id,next);} catch(e){if(!backend)throw new Error("הדפדפן חסם שמירה מקומית. נסו שוב.");}
+    setPrefs(next);
+  }
   useEffect(() => {
     if (!backend) {
       try {
@@ -138,10 +153,8 @@ function App() {
     }
     const {
       data: { subscription },
-    } = backend.auth.onAuthStateChange((_, s) => {
-      setData(null);
-      setProfile(null);
-      setPage("overview");
+    } = backend.auth.onAuthStateChange((event, s) => {
+      if(event !== "USER_UPDATED" && event !== "TOKEN_REFRESHED"){setData(null);setProfile(null);setPage("overview");}
       setSession(s);
     });
     return () => subscription.unsubscribe();
@@ -149,6 +162,7 @@ function App() {
   async function refresh() {
     try {
       setData(await fetchRemote());
+      setLastSynced(new Date());
       setError("");
     } catch (e) {
       setError(e.message);
@@ -166,7 +180,7 @@ function App() {
       const timer = setInterval(refresh, 30000);
       return () => clearInterval(timer);
     }
-  }, [session]);
+  }, [session?.user?.id]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(() => setToast(""), 4500);
@@ -205,6 +219,7 @@ function App() {
   function persist(next) {
     if (!backend) saveDemo(next);
     setData(next);
+    if(backend)setLastSynced(new Date());
   }
   async function commit(fn) {
     setBusy(true);
@@ -219,6 +234,8 @@ function App() {
     }
   }
   function navigate(p, filters = {}) {
+    if(page==="preferences" && p!=="preferences" && prefsDirty && !window.confirm("יש שינויים שלא נשמרו. לצאת בלי לשמור?"))return;
+    if(p!=="preferences")setPrefsDirty(false);
     setPage(p);
     setInventoryView(filters.status || filters.employee ? "serial" : filters.view || null);
     setSheetDelivery(filters.delivery || "");
@@ -248,7 +265,7 @@ function App() {
   const sheetOrders = (data.legacy || []).filter(r => r.kind === "device-order");
   const units = rows => rows.reduce((n,r) => n + (Number(r.quantity)||0),0);
   const sheetUnits = units(sheetOrders);
-  const currentInventoryView = inventoryView || (sheetOrders.length ? "sheet" : "serial");
+  const currentInventoryView = inventoryView || (prefs.defaultInventory!=="auto"?prefs.defaultInventory:(sheetOrders.length ? "sheet" : "serial"));
   const active = data.devices.filter((d) => d.status !== "supplier");
   const counts = Object.fromEntries(
     Object.keys(statuses).map((s) => [
@@ -337,7 +354,7 @@ function App() {
   }
   return (
     <CatalogContext.Provider value={catalogLists(catalog)}>
-      <div className="app">
+      <div className="app customizable" style={preferenceStyle(prefs)} data-density={prefs.density} data-font-scale={prefs.fontScale}>
         <a className="skip-content" href="#main-content">דילוג לתוכן הראשי</a>
         <aside className={"sidebar " + (mobile ? "open" : "")}>
           <a
@@ -352,7 +369,7 @@ function App() {
               <AudioLines size={28} />
             </span>
             <span>
-              מלאי<small>ניהול מכשירי שמיעה</small>
+              {prefs.brand}<small>{prefs.subtitle}</small>
             </span>
           </a>
           <div className="workspace">
@@ -360,7 +377,7 @@ function App() {
               <Building2 size={19} />
             </span>
             <div>
-              קבוצת חברות השמיעה
+              {prefs.workspace}
               <small>{companies.length} חברות · מחסן משותף</small>
             </div>
           </div>
@@ -373,7 +390,7 @@ function App() {
               )
               .map(([id, title, Icon]) => (
                 <React.Fragment key={id}>
-                  {({overview:"מלאי ותפעול", team:"ארגון", returns:"מעקב ושירות", import:"ניהול הנתונים"})[id] && <div className="nav-label">{({overview:"מלאי ותפעול", team:"ארגון", returns:"מעקב ושירות", import:"ניהול הנתונים"})[id]}</div>}
+                  {({overview:"מלאי ותפעול", team:"ארגון", returns:"מעקב ושירות", import:"ניהול הנתונים",preferences:"התאמה אישית"})[id] && <div className="nav-label">{({overview:"מלאי ותפעול", team:"ארגון", returns:"מעקב ושירות", import:"ניהול הנתונים",preferences:"התאמה אישית"})[id]}</div>}
                 <button
                   key={id}
                   className={page === id ? "selected" : ""}
@@ -435,7 +452,7 @@ function App() {
             </div>
             <div className="top-actions">
               <span className="mode-pill">
-                {backend ? "סביבת עבודה משותפת" : "הדגמה אינטראקטיבית"}
+                {backend ? (lastSynced ? "סונכרן "+lastSynced.toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jerusalem"}) : "סביבת עבודה משותפת") : "הדגמה אינטראקטיבית"}
               </span>
               <span className="header-date">{fmt(new Date())}</span>
               <button
@@ -469,6 +486,7 @@ function App() {
                         "כל קליטה, העברה ומסירה נשמרות בהיסטוריית המכשיר.",
                       settings:
                         "ניהול דגמים, חברות, עובדים ופרמטרים — בהרשאת מנהל.",
+                      preferences: "צבעים, כותרות, דשבורד והעדפות. עריכה ושמירה במקום אחד.",
                       legacy:
                         "היסטוריית הזמנות ומסירות עם הנתונים המקוריים מהגיליון.",
                       import:
@@ -478,7 +496,8 @@ function App() {
                 </p>
               </div>
               <div className="heading-actions">
-                <button
+                {page !== "preferences" && <button className="secondary" onClick={()=>navigate("preferences")}><SlidersHorizontal size={17}/> התאמה אישית</button>}
+                {page !== "preferences" && <button
                   className="secondary"
                   onClick={() =>
                     setScanner({
@@ -501,14 +520,14 @@ function App() {
                 >
                   <ScanBarcode size={18} />
                   סריקת ברקוד
-                </button>
+                </button>}
                 {(page === "overview" || (page === "inventory" && currentInventoryView === "serial")) && (
                   <button className="secondary" onClick={exportCSV}>
                     <Download size={17} />
                     ייצוא לפי מספר סידורי
                   </button>
                 )}
-                {admin && page !== "receive" && (
+                {admin && !["receive","preferences"].includes(page) && (
                   <button
                     className="primary"
                     onClick={() => navigate("receive")}
@@ -539,8 +558,8 @@ function App() {
               </div>
             )}
             {page === "overview" && (
-              <>
-                <section className="quick-workspace" aria-label="גישה מהירה">
+              <div className="dashboard-widgets">
+                <section className="quick-workspace" aria-label="גישה מהירה" {...widgetProps("quick")}>
                   <div className="quick-intro"><span className="quick-kicker"><Search size={16}/> חיפוש מהיר</span><h2>מה מחפשים במלאי?</h2><p>חפשו לפי מספר סידורי, ברקוד, דגם או שם לקוח, גם ברשומות מהגיליון.</p></div>
                   <form className="quick-find" onSubmit={e=>{e.preventDefault(); const q=quickSearch.trim(); if(!q)return; const exact=data.devices.find(d=>[d.serial,d.barcode].some(v=>String(v??"").toLowerCase()===q.toLowerCase())); if(exact){setModal({kind:"detail",device:exact});return;} const includes=v=>String(v??"").toLowerCase().includes(q.toLowerCase()); const serialMatch=data.devices.some(d=>[d.serial,d.barcode,d.model,d.client,d.company,d.employee].some(includes)); const sheetMatch=(data.legacy||[]).some(r=>[r.client,r.model,r.company,r.employee,r.notes,...(r.serials||[])].some(includes)); navigate("inventory",{view:!serialMatch&&sheetMatch?"sheet":"serial"});setSearch(q);}}>
                     <label className="search-box"><Search size={20}/><input aria-label="חיפוש מהיר לפי מספר סידורי או דגם" placeholder="למשל מספר סידורי או דגם" value={quickSearch} onChange={e=>setQuickSearch(e.target.value)}/></label>
@@ -548,7 +567,7 @@ function App() {
                   </form>
                   <div className="quick-shortcuts"><button onClick={()=>navigate("inventory",{view:"serial"})}><Package size={17}/> מלאי לפי סידורי <ChevronLeft size={14}/></button><button onClick={()=>navigate("inventory",{view:"sheet"})}><History size={17}/> הזמנות מהגיליון <ChevronLeft size={14}/></button><button onClick={()=>navigate("team")}><Users size={17}/> מלאי אצל עובדים <ChevronLeft size={14}/></button></div>
                 </section>
-                <section className="metrics">
+                <section className="metrics" {...widgetProps("metrics")}>
                   {(sheetOrders.length ? [
                     [sheetUnits,"מכשירים בגיליון","לפי הכמויות בקובץ החברה",Package,"sheet"],
                     [units(sheetOrders.filter(r=>r.delivery==="delivered")),"נמסרו לפי הגיליון","כמות מכשירים שסומנו כנמסרו",ClipboardCheck,"delivered-sheet"],
@@ -607,7 +626,7 @@ function App() {
                     </button>
                   ))}
                 </section>
-                <section className="dashboard-middle">
+                <section className="dashboard-middle" {...widgetProps("distribution")}>
                   <div className="panel distribution">
                     <div className="panel-head">
                       <div>
@@ -745,7 +764,7 @@ function App() {
                     </button>
                   </div>
                 </section>
-                <section className="panel inventory-panel">
+                <section className="panel inventory-panel" {...widgetProps("devices")}>
                   <div className="panel-head">
                     <div>
                       <h2>מלאי לפי מספר סידורי</h2>
@@ -770,6 +789,7 @@ function App() {
                     }}
                   />
                   <DeviceTable
+                    hiddenColumns={prefs.hiddenColumns}
                     devices={filtered.slice(0, 6)}
                     onOpen={(d) => setModal({ kind: "detail", device: d })}
                   />
@@ -778,7 +798,7 @@ function App() {
                     מכשירים<span>לחיצה על מכשיר פותחת את הכרטיס שלו</span>
                   </div>
                 </section>
-                <div className="recent-strip">
+                <div className="recent-strip" {...widgetProps("recent")}>
                   <h3>תנועות אחרונות</h3>
                   {recent.slice(0, 3).map((e) => (
                     <button
@@ -799,7 +819,7 @@ function App() {
                     </button>
                   ))}
                 </div>
-              </>
+              </div>
             )}
             {page === "inventory" && <div className="inventory-switch" role="group" aria-label="סוג מעקב מלאי">
               <button className={currentInventoryView==="sheet"?"primary":"secondary"} aria-pressed={currentInventoryView==="sheet"} onClick={()=>{setInventoryView("sheet");setSheetDelivery("");setStatus("");setEmployee("");}}>מכשירים מהגיליון · {sheetUnits}</button>
@@ -832,6 +852,7 @@ function App() {
                   }}
                 />
                 <DeviceTable
+                  hiddenColumns={prefs.hiddenColumns}
                   devices={filtered}
                   onOpen={(d) => setModal({ kind: "detail", device: d })}
                 />
@@ -898,6 +919,7 @@ function App() {
                 }
               />
             )}
+            {page === "preferences" && <Preferences value={prefs} onSave={savePreferences} admin={admin} connected={!!backend} onNavigate={navigate} onDirtyChange={setPrefsDirty}/>}
             {page === "settings" && admin && (
               <AdminSettings
                 data={data}
@@ -1032,6 +1054,7 @@ function App() {
                 initialCompany={company}
                 initialDelivery={sheetDelivery}
                 initialSearch={search}
+                hiddenColumns={prefs.hiddenLegacyColumns}
                 records={data.legacy || []}
                 companies={companies}
                 employees={employees}
@@ -1480,7 +1503,7 @@ function FilterBar({
     </div>
   );
 }
-function DeviceTable({ devices, onOpen }) {
+function DeviceTable({ devices, onOpen, hiddenColumns=[] }) {
   const [limit,setLimit]=useState(50), [sort,setSort]=useState("default");
   const sorted=sort==="default"?devices:[...devices].sort((a,b)=>String(a[sort]??"").localeCompare(String(b[sort]??""),"he",{numeric:true}));
   return (
@@ -1491,9 +1514,9 @@ function DeviceTable({ devices, onOpen }) {
         <thead>
           <tr>
             <th>מכשיר / מספר סידורי</th>
-            <th>חברה</th>
-            <th>עובד אחראי</th>
-            <th>לקוח</th>
+            <th hidden={hiddenColumns.includes("company")}>חברה</th>
+            <th hidden={hiddenColumns.includes("employee")}>עובד אחראי</th>
+            <th hidden={hiddenColumns.includes("client")}>לקוח</th>
             <th>מצב</th>
             <th aria-label="פתיחת מכשיר" />
           </tr>
@@ -1514,14 +1537,14 @@ function DeviceTable({ devices, onOpen }) {
                   </span>
                 </button>
               </td>
-              <td data-label="חברה">
+              <td data-label="חברה" hidden={hiddenColumns.includes("company")}>
                 <span
                   className={"company-label " + (!d.company ? "muted" : "")}
                 >
                   {shortCompany(d.company)}
                 </span>
               </td>
-              <td data-label="עובד אחראי">
+              <td data-label="עובד אחראי" hidden={hiddenColumns.includes("employee")}>
                 {d.employee ? (
                   <span className="employee-label">
                     <span className="avatar mini">{d.employee[0]}</span>
@@ -1531,7 +1554,7 @@ function DeviceTable({ devices, onOpen }) {
                   <span className="muted">—</span>
                 )}
               </td>
-              <td data-label="לקוח">{d.client || <span className="muted">—</span>}</td>
+              <td data-label="לקוח" hidden={hiddenColumns.includes("client")}>{d.client || <span className="muted">—</span>}</td>
               <td data-label="מצב">
                 <Badge status={d.status} />
               </td>
