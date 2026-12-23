@@ -1,5 +1,35 @@
 import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { X509Certificate } from "node:crypto";
+
+// Published by Supabase's own dashboard configuration and SSL connection guide.
+const certificateURL =
+  "https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt";
+export async function supabaseCA(fetcher = fetch) {
+  const response = await fetcher(certificateURL, {
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) fail("CA_DOWNLOAD_FAILED");
+  const pem = await response.text();
+  if (pem.length > 10000 || !pem.includes("BEGIN CERTIFICATE"))
+    fail("INVALID_SUPABASE_CA");
+  let certificate;
+  try {
+    certificate = new X509Certificate(pem);
+  } catch {
+    fail("INVALID_SUPABASE_CA");
+  }
+  if (
+    !certificate.ca ||
+    !certificate.subject.includes("CN=Supabase Root 2021 CA") ||
+    !certificate.verify(certificate.publicKey) ||
+    Date.now() < Date.parse(certificate.validFrom) ||
+    Date.now() > Date.parse(certificate.validTo)
+  )
+    fail("INVALID_SUPABASE_CA");
+  return pem;
+}
 
 const migration = fileURLToPath(
   new URL("../database/004-workspace-ui.sql", import.meta.url),
@@ -11,7 +41,7 @@ function fail(code) {
   throw error;
 }
 
-export function databaseConnection(env) {
+export function databaseConnection(env, ca) {
   if (env.VERCEL_PROJECT_ID !== expectedProject) fail("WRONG_VERCEL_PROJECT");
   let api;
   try {
@@ -55,7 +85,7 @@ export function databaseConnection(env) {
     url.searchParams.delete("sslkey");
     return {
       connectionString: url.toString(),
-      ssl: { rejectUnauthorized: true },
+      ssl: { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
       connectionTimeoutMillis: 15000,
       options: "-c statement_timeout=30000 -c lock_timeout=5000",
     };
@@ -185,6 +215,8 @@ if (
     phase = "configuration";
   try {
     const config = databaseConnection(process.env);
+    phase = "certificate";
+    config.ssl.ca = await supabaseCA();
     const { Client } = await import("pg");
     client = new Client(config);
     phase = "connection";

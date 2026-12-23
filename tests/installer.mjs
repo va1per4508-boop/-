@@ -4,8 +4,22 @@ import assert from "node:assert/strict";
 import {
   databaseConnection,
   installWorkspace,
+  supabaseCA,
 } from "../scripts/install-workspace.mjs";
 const db = new PGlite();
+await assert.rejects(
+  () => supabaseCA(async () => ({ ok: false })),
+  /CA_DOWNLOAD_FAILED/,
+);
+await assert.rejects(
+  () =>
+    supabaseCA(async (url, options) => {
+      assert.ok(url.startsWith("https://supabase-downloads."));
+      assert.equal(options.redirect, "error");
+      return { ok: true, text: async () => "invalid certificate" };
+    }),
+  /INVALID_SUPABASE_CA/,
+);
 await db.exec(
   "create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;",
 );
