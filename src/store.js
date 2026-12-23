@@ -36,20 +36,58 @@ async function fetchAll(table, columns, order) {
   return rows;
 }
 export async function fetchRemote() {
-  const [devices, events, catalog, legacy] = await Promise.all([
+  const [devices, events, catalog, legacy, ui] = await Promise.all([
     fetchAll("devices", "id,data,version", "id"),
     fetchAll("events", "data", "created_at"),
     backend.from("catalog").select("data,version").eq("id", 1).single(),
     fetchAll("legacy_records", "id,data,version", "id"),
+    fetchUI(),
   ]);
   if (catalog.error) throw catalog.error;
   return {
+    ...ui,
     devices: devices.map((x) => ({ ...x.data, id: x.id, version: x.version })),
     events: events.map((x) => x.data),
     catalog: catalog.data.data,
     catalogVersion: catalog.data.version,
     legacy: legacy.map((x) => ({ ...x.data, id: x.id, version: x.version })),
   };
+}
+async function fetchUI() {
+  const [personal, workspace] = await Promise.all([
+    backend.from("inventory_personal_ui").select("data,version").maybeSingle(),
+    backend
+      .from("inventory_workspace_ui")
+      .select("data,version")
+      .eq("id", 1)
+      .maybeSingle(),
+  ]);
+  const missing = (error) =>
+    error && ["42P01", "PGRST205"].includes(error.code);
+  if (missing(personal.error) || missing(workspace.error))
+    return { uiReady: false };
+  if (personal.error || workspace.error)
+    throw personal.error || workspace.error;
+  return {
+    uiReady: true,
+    personalUI: personal.data,
+    workspaceUI: workspace.data,
+  };
+}
+export async function saveUIRemote(scope, value, version) {
+  const { data, error } = await backend.rpc("save_inventory_ui", {
+    ui_scope: scope,
+    ui_data: value,
+    expected_version: version,
+  });
+  if (error) {
+    if (error.code === "40001")
+      throw new Error(
+        "ההגדרות השתנו במקום אחר. טענו את הגרסה המעודכנת לפני שמירה",
+      );
+    throw new Error("ההגדרות לא נשמרו. בדקו את החיבור ונסו שוב");
+  }
+  return data;
 }
 export async function addRemote(items) {
   const { error } = await backend.rpc("receive_devices", { items });

@@ -43,7 +43,8 @@ s.addRow([
 ]);
 s.addRow(["", "", "", "", null, "#REF!", "", "נמסר / לא נמסר"]);
 await wb.xlsx.writeFile("work/legacy-sample.xlsx");
-const b = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+const b = await chromium.launch({ headless: true,
+  ...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {}), args: ["--no-sandbox"] });
 const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
@@ -93,3 +94,4 @@ await b.close();
 console.log(
   "PASS: legacy XLSX auto-detection, date correction, atomic all-tabs preview/import, accessory retained, admin edit and persistent order table",
 );
+

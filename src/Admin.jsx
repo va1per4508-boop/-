@@ -15,6 +15,12 @@ import {
 } from "lucide-react";
 import { useCatalog, normalizeCatalog } from "./catalog";
 import { statuses } from "./data";
+import {
+  ConfiguredField,
+  OrderedFields,
+  useWorkspace,
+} from "./ConfiguredFields";
+import { validateWorkspaceDevice } from "./workspace";
 export function AdminSettings({ data, busy, onChange, error }) {
   const [tab, setTab] = useState("models"),
     [edit, setEdit] = useState(null),
@@ -239,6 +245,8 @@ export function EditDevice({
   onScan,
 }) {
   const { companies, employees, models, colors, fields } = useCatalog();
+  const ui = useWorkspace();
+  const [validationError, setValidationError] = useState("");
   const [v, setV] = useState({
     ...d,
     barcode: d.barcode || "",
@@ -253,6 +261,13 @@ export function EditDevice({
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        setValidationError("");
+        try {
+          validateWorkspaceDevice(v, ui);
+        } catch (e) {
+          setValidationError(e.message);
+          return;
+        }
         onSubmit(v);
       }}
     >
@@ -261,9 +276,8 @@ export function EditDevice({
       <p className="form-intro">
         ניתן לשנות את פרטי המכשיר והשיוכים. סיבת השינוי תישמר בהיסטוריה.
       </p>
-      <div className="form-grid">
-        <label className="field">
-          <span>מספר סידורי *</span>
+      <OrderedFields>
+        <ConfiguredField fieldKey="serial" label="מספר סידורי *">
           <input
             aria-label="עריכת מספר סידורי"
             required
@@ -272,9 +286,8 @@ export function EditDevice({
             value={v.serial}
             onChange={(e) => set("serial", e.target.value)}
           />
-        </label>
-        <label className="field">
-          <span>ברקוד נוסף</span>
+        </ConfiguredField>
+        <ConfiguredField fieldKey="barcode" label="ברקוד נוסף">
           <input
             aria-label="ברקוד נוסף"
             dir="ltr"
@@ -282,9 +295,8 @@ export function EditDevice({
             value={v.barcode}
             onChange={(e) => set("barcode", e.target.value)}
           />
-        </label>
-        <label className="field">
-          <span>דגם *</span>
+        </ConfiguredField>
+        <ConfiguredField fieldKey="model" label="דגם *">
           <select
             aria-label="עריכת דגם"
             required
@@ -293,9 +305,8 @@ export function EditDevice({
           >
             <Options items={models} current={v.model} />
           </select>
-        </label>
-        <label className="field">
-          <span>צד</span>
+        </ConfiguredField>
+        <ConfiguredField fieldKey="side" label="צד">
           <select
             aria-label="עריכת צד"
             value={v.side}
@@ -305,9 +316,8 @@ export function EditDevice({
               <option key={x}>{x}</option>
             ))}
           </select>
-        </label>
-        <label className="field">
-          <span>צבע</span>
+        </ConfiguredField>
+        <ConfiguredField fieldKey="color" label="צבע">
           <select
             aria-label="עריכת צבע"
             value={v.color || ""}
@@ -315,9 +325,8 @@ export function EditDevice({
           >
             <Options items={colors} current={v.color} />
           </select>
-        </label>
-        <label className="field">
-          <span>מצב *</span>
+        </ConfiguredField>
+        <ConfiguredField fieldKey="status" label="מצב *">
           <select
             aria-label="עריכת מצב"
             required
@@ -326,13 +335,15 @@ export function EditDevice({
           >
             {Object.entries(statuses).map(([k, x]) => (
               <option value={k} key={k}>
-                {x}
+                {ui.statusLabels[k] || x}
               </option>
             ))}
           </select>
-        </label>
-        <label className="field">
-          <span>חברה {assigned ? "*" : ""}</span>
+        </ConfiguredField>
+        <ConfiguredField
+          fieldKey="company"
+          label={"חברה" + (assigned ? " *" : "")}
+        >
           <select
             aria-label="עריכת חברה"
             required={assigned}
@@ -341,9 +352,11 @@ export function EditDevice({
           >
             <Options items={companies} current={v.company} empty="מלאי משותף" />
           </select>
-        </label>
-        <label className="field">
-          <span>עובד אחראי {assigned ? "*" : ""}</span>
+        </ConfiguredField>
+        <ConfiguredField
+          fieldKey="employee"
+          label={"עובד אחראי" + (assigned ? " *" : "")}
+        >
           <select
             aria-label="עריכת עובד"
             required={assigned}
@@ -353,11 +366,13 @@ export function EditDevice({
           >
             <Options items={employees} current={v.employee} />
           </select>
-        </label>
-        <label className="field">
-          <span>
-            לקוח {["trial", "delivered"].includes(v.status) ? "*" : ""}
-          </span>
+        </ConfiguredField>
+        <ConfiguredField
+          fieldKey="client"
+          label={
+            "לקוח" + (["trial", "delivered"].includes(v.status) ? " *" : "")
+          }
+        >
           <input
             aria-label="עריכת לקוח"
             required={["trial", "delivered"].includes(v.status)}
@@ -366,9 +381,8 @@ export function EditDevice({
             value={assigned ? v.client : ""}
             onChange={(e) => set("client", e.target.value)}
           />
-        </label>
-        <label className="field">
-          <span>תאריך קליטה</span>
+        </ConfiguredField>
+        <ConfiguredField fieldKey="received" label="תאריך קליטה">
           <input
             aria-label="עריכת תאריך קליטה"
             type="date"
@@ -376,19 +390,17 @@ export function EditDevice({
             value={v.received}
             onChange={(e) => set("received", e.target.value)}
           />
-        </label>
-        <label className="field">
-          <span>משלוח</span>
+        </ConfiguredField>
+        <ConfiguredField fieldKey="batch" label="משלוח">
           <input
             aria-label="עריכת משלוח"
             maxLength={100}
             value={v.batch || ""}
             onChange={(e) => set("batch", e.target.value)}
           />
-        </label>
+        </ConfiguredField>
         {v.status === "trial" && (
-          <label className="field">
-            <span>סיום ניסיון *</span>
+          <ConfiguredField fieldKey="trialUntil" label="סיום ניסיון *">
             <input
               aria-label="עריכת סיום ניסיון"
               required
@@ -396,8 +408,16 @@ export function EditDevice({
               value={v.trialUntil}
               onChange={(e) => set("trialUntil", e.target.value)}
             />
-          </label>
+          </ConfiguredField>
         )}
+        <ConfiguredField fieldKey="notes" label="הערות">
+          <textarea
+            aria-label="עריכת הערות"
+            value={v.notes || ""}
+            onChange={(e) => set("notes", e.target.value)}
+            maxLength={1000}
+          />
+        </ConfiguredField>
         {fields.map((f) => (
           <label className="field" key={f.key}>
             <span>{f.name}</span>
@@ -411,16 +431,8 @@ export function EditDevice({
             />
           </label>
         ))}
-      </div>
-      <label className="field">
-        <span>הערות</span>
-        <textarea
-          aria-label="עריכת הערות"
-          value={v.notes || ""}
-          onChange={(e) => set("notes", e.target.value)}
-          maxLength={1000}
-        />
-      </label>
+      </OrderedFields>
+
       <label className="field">
         <span>סיבת השינוי *</span>
         <textarea
@@ -432,9 +444,9 @@ export function EditDevice({
           maxLength={1000}
         />
       </label>
-      {error && (
+      {(validationError || error) && (
         <div className="error" role="alert">
-          {error}
+          {validationError || error}
         </div>
       )}
       <div className="form-footer">

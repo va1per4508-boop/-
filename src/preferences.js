@@ -136,11 +136,13 @@ function luminance(hex) {
     .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
-const ratio = (a, b) =>
+export const contrastRatio = (a, b) =>
   (Math.max(luminance(a), luminance(b)) + 0.05) /
   (Math.min(luminance(a), luminance(b)) + 0.05);
 export function readable(bg) {
-  return ratio(bg, "#ffffff") >= ratio(bg, "#000000") ? "#ffffff" : "#000000";
+  return contrastRatio(bg, "#ffffff") >= contrastRatio(bg, "#000000")
+    ? "#ffffff"
+    : "#000000";
 }
 function blend(hex, target, amount) {
   return (
@@ -167,20 +169,25 @@ export function preferenceStyle(cfg) {
   const canvas =
     bgText === "#ffffff" ? blend(p.background, "#ffffff", 0.9) : p.background;
   const primaryText = readable(p.primary);
-  const primaryInk =
-    ratio(p.primary, "#ffffff") >= 4.5
-      ? p.primary
-      : blend(p.primary, "#000000", 0.65);
+  const soft = blend(p.primary, "#ffffff", 0.89);
+  let primaryInk = p.primary;
+  while (
+    contrastRatio(primaryInk, soft) < 4.5 ||
+    contrastRatio(primaryInk, "#ffffff") < 4.5
+  )
+    primaryInk = blend(primaryInk, "#000000", 0.2);
+  const muted = blend(sideText, p.sidebar, 0.18);
   return {
     "--ui-primary": p.primary,
     "--ui-primary-text": primaryText,
     "--ui-primary-ink": primaryInk,
     "--ui-sidebar": p.sidebar,
     "--ui-sidebar-text": sideText,
-    "--ui-sidebar-muted": blend(sideText, p.sidebar, 0.18),
+    "--ui-sidebar-muted":
+      contrastRatio(muted, p.sidebar) >= 4.5 ? muted : sideText,
     "--ui-sidebar-hover": blend(p.sidebar, sideText, 0.12),
     "--ui-background": canvas,
-    "--ui-soft": blend(p.primary, "#ffffff", 0.89),
+    "--ui-soft": soft,
     "--ui-border": blend(p.primary, "#ffffff", 0.74),
     "--ui-radius": p.corners === "square" ? "6px" : "16px",
     "--ui-button-radius": p.corners === "square" ? "5px" : "10px",

@@ -43,7 +43,7 @@ await p
   .getByRole("checkbox", { name: "תנועות אחרונות", exact: true })
   .uncheck();
 await p
-  .getByRole("button", { name: "הזזה למעלה metrics", exact: true })
+  .getByRole("button", { name: "הזזה למעלה מדדי מלאי", exact: true })
   .click();
 await p.getByLabel("מסך מלאי ברירת מחדל").selectOption("serial");
 await p.getByRole("checkbox", { name: "לקוח", exact: true }).uncheck();
@@ -108,3 +108,4 @@ await b.close();
 console.log(
   "PASS: presets/custom color, density/font/radius, widget hide/reorder, columns, labels, save/reload, reset, mobile and data retained",
 );
+

@@ -1,3 +1,4 @@
+import {validateWorkspaceDevice} from "./workspace.js";
 import React from "react";
 import { companies, employees, models, statuses } from "./data.js";
 export function defaultCatalog() {
@@ -141,6 +142,7 @@ export function validateDeviceEdit(data, device, values, catalog) {
     n.trialUntil = "";
   }
   if (n.status !== "trial") n.trialUntil = "";
+  validateWorkspaceDevice(n, data.workspaceUI?.data);
   delete n.reason;
   return n;
 }
@@ -171,3 +173,4 @@ export function editDemo(data, device, values) {
     ],
   };
 }
+

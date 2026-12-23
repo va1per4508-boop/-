@@ -2565,7 +2565,7 @@ td .source-details b {
 .customizable .sidebar .workspace {background:var(--ui-sidebar-hover);border-color:var(--ui-sidebar-hover);color:var(--ui-sidebar-text)}
 .customizable .sidebar nav button:hover {background:var(--ui-sidebar-hover)}
 .customizable .sidebar nav button.selected,.customizable .brand-icon,.customizable .primary {background:var(--ui-primary);color:var(--ui-primary-text);box-shadow:none}
-.customizable .primary:hover {filter:brightness(.91)}
+.customizable .primary:hover {filter:none;box-shadow:inset 0 0 0 2px currentColor}
 .customizable .sidebar nav button.selected {box-shadow:inset -4px 0 var(--ui-sidebar-text)}
 .customizable .sidebar .brand,.customizable .sidebar .workspace div {overflow-wrap:anywhere;min-width:0}
 .customizable .primary,.customizable .secondary,.customizable .search-box,.customizable .select-box {border-radius:var(--ui-button-radius)}
@@ -2619,7 +2619,7 @@ td .source-details b {
 .widget-setting label,.check-grid label {display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px}
 .widget-setting input,.check-grid input {accent-color:var(--ui-primary-ink);width:19px;height:19px}
 .widget-setting > div {display:flex;gap:6px}
-.widget-setting .secondary {padding:8px;min-width:40px;min-height:40px}
+.widget-setting .secondary {padding:8px;min-width:44px;min-height:44px}
 .check-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0 18px}
 .check-grid label {border:1px solid #dbe4eb;border-radius:8px;padding:8px}
 .backoffice-grid {display:grid;gap:9px;margin-top:15px}
@@ -2650,3 +2650,34 @@ td .source-details b {
 @media(max-width:1020px){.prefs-layout{grid-template-columns:1fr}.prefs-preview{position:static}.prefs-top{flex-wrap:wrap}.prefs-status{justify-content:flex-start}.mini-app{max-width:550px}}
 @media(max-width:700px){.prefs-layout{gap:12px}.prefs-top{padding:15px}.prefs-title h2{font-size:18px}.prefs-status{width:100%;justify-content:space-between}.prefs-status .primary,.prefs-status .secondary{flex:1}.prefs-status>span{width:100%}.prefs-body{padding:17px}.prefs-tabs{display:grid;grid-template-columns:1fr 1fr}.theme-grid,.color-grid,.prefs-control-grid{grid-template-columns:1fr}.check-grid{grid-template-columns:1fr 1fr}.theme-choice{min-height:54px}.prefs-footer{padding:14px 17px}.prefs-footer button{width:100%}.prefs-control-grid input,.prefs-control-grid select,.prefs-field select{font-size:16px}.customizable .filterbar .select-box{flex:1 1 100%;min-width:0}.customizable .filterbar .select-box select{font-size:16px;max-width:none}.customizable .filterbar .select-box{min-height:44px}.customizable .dashboard-widgets{gap:13px}.customizable .heading-actions button{flex:1 1 45%}.customizable .heading-actions .primary{flex:1 1 100%}.prefs-preview{margin-bottom:12px}}
 @media(min-width:1021px){.prefs-top{position:sticky;top:64px;z-index:20}}
+
+.customizable [hidden] {display:none!important}
+.customizable .supplier span,.customizable .supplier strong {color:var(--ui-sidebar-text)}
+.customizable .supplier {border-color:var(--ui-sidebar-muted)}
+.prefs-editor {margin:0;padding:0;min-width:0;border:1px solid var(--line)}
+.prefs-top {flex-wrap:wrap;position:sticky;top:0;z-index:20;background:#fff}
+.prefs-live-feedback {flex-basis:100%;color:#176340;overflow-wrap:anywhere}
+.prefs-live-feedback:empty {display:none}
+.prefs-live-feedback .success {display:flex;align-items:center;gap:8px}
+.prefs-live-feedback button {margin-inline:8px}
+.prefs-preview,.workspace-editor,.prefs-title {min-width:0}
+.prefs-title>div {min-width:0}
+.workspace-save {position:sticky;top:175px;background:white;padding:10px 0;z-index:2;display:flex;gap:8px;flex-wrap:wrap}
+.workspace-field {padding-block:12px;border-bottom:1px solid #dce5ec}
+.field-help {font-size:14px;color:#40596b;line-height:1.5}
+.breadcrumb {min-width:0}
+.breadcrumb b {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-heading h1 {overflow-wrap:anywhere}
+.prefs-preview .mini-app {font-size:var(--ui-text-scale)}
+@media(max-width:700px) {
+  .prefs-top {top:0;padding:10px;gap:8px}
+  .prefs-top .prefs-title {display:none}
+  .prefs-status {gap:8px}
+  .prefs-status button {min-height:44px;font-size:14px;padding:9px}
+  .workspace-save {position:sticky;top:120px}
+  .workspace-field .prefs-control-grid {grid-template-columns:1fr}
+  .workspace-save button {width:100%}
+  .prefs-preview-note p {overflow-wrap:anywhere}
+  .mobile-dock button {min-width:0}
+}
+

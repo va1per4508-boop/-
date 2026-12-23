@@ -5,6 +5,7 @@ import path from "node:path";
 fs.mkdirSync("work", { recursive: true });
 const browser = await chromium.launch({
   headless: true,
+  ...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {}),
   args: ["--no-sandbox"],
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
@@ -174,3 +175,4 @@ if (fs.existsSync("work/barcode.y4m")) {
     "PASS: Code128 camera decoding using ZXing and camera shutdown after lookup",
   );
 }
+

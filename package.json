@@ -12,7 +12,13 @@
     "test:admin": "node tests/admin-ui.mjs",
     "test:import": "node tests/importer.mjs",
     "test:legacy": "node tests/legacy.mjs",
-    "test:legacy-ui": "node tests/legacy-ui.mjs"
+    "test:legacy-ui": "node tests/legacy-ui.mjs",
+    "test": "npm run test:database && npm run test:workspace && npm run test:import && npm run test:legacy && npm run test:components",
+    "test:workspace": "node tests/workspace-database.mjs",
+    "test:components": "node tests/components.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:preferences": "node tests/browser.mjs preferences-ui workspace-ui",
+    "test:ux": "node tests/browser.mjs ux"
   },
   "keywords": [],
   "author": "",
@@ -30,8 +36,11 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@playwright/test": "^1.63.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@vitejs/plugin-react": "^6.1.2",
     "bwip-js": "^4.11.4",
+    "jsdom": "^31.3.0",
     "prettier": "^3.9.9",
     "vite": "^8.3.3"
   }

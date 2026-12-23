@@ -53,3 +53,23 @@ The uploaded real workbook was parsed and validated in a private local workspace
 
 
 Production provisioning: Vite accepts the public Supabase URL and publishable key injected by the Marketplace integration. Only these two public values are exposed to the browser; service-role and database credentials remain server-side. Recovery links support a one-time token hash and a password setup screen. The real workbook was imported into the connected database separately from public source files. Employee logins require individual email addresses.
+
+## Workspace configuration and safe editing
+
+Apply `database/004-workspace-ui.sql` after migrations 001–003 **before enabling the new configuration features in production**. It creates personal and shared configuration tables, versioned save RPCs, and a required-field validation trigger. It does not rewrite existing devices. Without this migration, inventory remains available and configuration saves explain that a system update is required.
+
+Personal preferences now use an atomic version check in the database. Concurrent edits from another tab or device are rejected without overwriting either the stored settings or the local draft. Existing account metadata is read until the first versioned save. “שימוש קבוע בעיצוב החברה” explicitly switches to inheritance; subsequent shared design publications then apply to that account. A private design stays private. The browser demonstration keeps its existing local preferences and detects changes from other tabs.
+
+Administrators can publish a shared design, device field labels, short help text, field order, additional required fields, and display names for states/actions from “הגדרות בעלים”. All users can read shared configuration; only administrators can publish it, and publication records before/after values in the audit. Field requirements are enforced by PostgreSQL for reception, editing and imports, including direct RPC calls. Existing rows are checked on their next write. State identifiers, permissions and mandatory inventory transitions retain their existing validation.
+
+The editor locks during saves, preserves drafts on errors, warns before leaving unsaved changes and places save feedback beside the controls. Dashboard sections and form fields are rendered in their actual configured order for keyboard and screen-reader navigation. Refocusing a signed-in tab preserves the current page, administrator profile and draft; responses from a previous account cannot restore its inventory after sign-out.
+
+## Run the complete checks
+
+- `npm test`: inventory/database permissions, configuration revisions and required fields, importer/legacy tests, and component tests with a simulated backend for session and network edge cases.
+- `npm run build`: production bundle.
+- `npm run test:browser`: starts its own temporary local Vite server and runs all six browser suites, then closes it. Install Chromium using `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing executable.
+- `npm run test:preferences`: personal/shared configuration, cross-tab conflicts, contrast, DOM ordering, long Hebrew labels and 320/360/390/768 px layouts.
+
+GitHub Actions runs the full set on pushes and pull requests with read-only repository permissions. Browser and embedded PostgreSQL checks do not replace acceptance testing with real Supabase user accounts and physical employee phones before production rollout.
+

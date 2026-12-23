@@ -4,6 +4,7 @@ fs.mkdirSync("work", { recursive: true });
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
   headless: true,
+  ...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {}),
   args: ["--no-sandbox"],
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
@@ -30,7 +31,7 @@ await page
   .click();
 await page.getByRole("button", { name: "מסירה לניסיון", exact: true }).click();
 await page.getByLabel("שם הלקוח").fill("לקוח בדיקה");
-await page.getByLabel("תאריך סיום ניסיון").fill("2026-12-20");
+await page.getByLabel("תאריך סיום ניסיון").fill(new Date(Date.now() + 7*86400000).toISOString().slice(0,10));
 await page.getByRole("button", { name: "אישור ושמירה" }).click();
 await page.getByRole("dialog").waitFor({ state: "hidden" });
 await page
@@ -98,3 +99,4 @@ console.log(
   "PASS: reception, assignment, trial, delivery, return, inspected restock, history, reload persistence, duplicate rejection, all views, mobile overflow, no runtime errors",
 );
 await browser.close();
+

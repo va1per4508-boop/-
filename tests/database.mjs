@@ -94,7 +94,7 @@ await db.query("select move_device($1,$2,$3,$4)", [
   device,
   2,
   "trial",
-  JSON.stringify({ client: "לקוח בדיקה", trialUntil: "2026-12-20" }),
+  JSON.stringify({ client: "לקוח בדיקה", trialUntil: new Date(Date.now() + 7*86400000).toISOString().slice(0,10) }),
 ]);
 await fail(
   () =>
@@ -369,3 +369,4 @@ console.log(
   "PASS: historical quantity records retain original source/corrections; protected import/edit, employee isolation, source immutability, duplicate rejection and catalogue cascades",
 );
 await db.close();
+

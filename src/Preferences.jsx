@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Palette,
   SlidersHorizontal,
@@ -28,6 +28,7 @@ import {
   normalizePrefs,
   preferenceStyle,
 } from "./preferences";
+import WorkspaceSettings from "./WorkspaceSettings";
 const DEFAULT_NAV = {
   overview: "תמונת מצב",
   inventory: "כל המכשירים",
@@ -42,6 +43,12 @@ const DEFAULT_NAV = {
 };
 export default function Preferences({
   value,
+  version,
+  workspace,
+  workspaceVersion,
+  onSaveWorkspace,
+  onSavingChange,
+  onReload,
   onSave,
   admin,
   onNavigate,
@@ -53,18 +60,38 @@ export default function Preferences({
     [saving, setSaving] = useState(false),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false);
+  const [base, setBase] = useState(() => normalizePrefs(value)),
+    [baseVersion, setBaseVersion] = useState(version);
+  const [workspaceDirty, setWorkspaceDirty] = useState(false),
+    [workspaceSaving, setWorkspaceSaving] = useState(false);
+  const saveLock = useRef(false);
   const p = normalizePrefs(draft);
-  const dirty = JSON.stringify(p) !== JSON.stringify(normalizePrefs(value));
+  const dirty = JSON.stringify(p) !== JSON.stringify(base);
+  const conflict =
+    version !== baseVersion ||
+    (dirty && JSON.stringify(normalizePrefs(value)) !== JSON.stringify(base));
+  const allDirty = dirty || workspaceDirty,
+    allSaving = saving || workspaceSaving;
   useEffect(() => {
-    onDirtyChange?.(dirty);
-    if (!dirty) return;
+    if (!dirty && !saving) {
+      setDraft(normalizePrefs(value));
+      setBase(normalizePrefs(value));
+      setBaseVersion(version);
+    }
+  }, [value, version, dirty, saving]);
+  useEffect(() => {
+    onSavingChange?.(allSaving);
+  }, [allSaving, onSavingChange]);
+  useEffect(() => {
+    onDirtyChange?.(allDirty);
+    if (!allDirty && !allSaving) return;
     const warn = (e) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, onDirtyChange]);
+  }, [allDirty, allSaving, onDirtyChange]);
   const change = (updates) => {
     setDraft((prev) => ({ ...prev, ...updates }));
     setSaved(false);
@@ -85,15 +112,19 @@ export default function Preferences({
     change({ widgetOrder: order });
   }
   async function save() {
+    if (saveLock.current || conflict) return;
+    saveLock.current = true;
     setSaving(true);
     setError("");
     try {
-      await onSave(p);
+      await onSave(p, baseVersion);
       setDraft(p);
+      setBase(p);
       setSaved(true);
     } catch (e) {
       setError(e.message || "השמירה נכשלה. אפשר לנסות שוב.");
     } finally {
+      saveLock.current = false;
       setSaving(false);
     }
   }
@@ -102,6 +133,7 @@ export default function Preferences({
     ["dashboard", "דשבורד ותצוגה", LayoutDashboard],
     ["labels", "שם וכותרות", Pencil],
     ["data", "ניהול נתונים", Settings],
+    ...(admin ? [["workspace", "הגדרות בעלים", Settings]] : []),
   ];
   return (
     <div className="prefs-layout">
@@ -116,31 +148,74 @@ export default function Preferences({
           </div>
         </div>
         <div className="prefs-status">
-          <span className={dirty ? "pending" : "ready"}>
-            {dirty ? "יש שינויים שטרם נשמרו" : "ההגדרות מעודכנות"}
+          <span className={allDirty ? "pending" : "ready"}>
+            {allDirty ? "יש שינויים שטרם נשמרו" : "ההגדרות מעודכנות"}
           </span>
           <button
             className="secondary"
             onClick={() => {
               setDraft(normalizePrefs(value));
+              setBase(normalizePrefs(value));
+              setBaseVersion(version);
               setError("");
               setSaved(false);
             }}
-            disabled={!dirty || saving}
+            disabled={!dirty || allSaving}
           >
             ביטול שינויים
           </button>
           <button
             className="primary"
             onClick={save}
-            disabled={!dirty || saving}
+            disabled={!dirty || allSaving || conflict}
           >
             <Save size={18} />
             {saving ? "שומר…" : "שמירת הגדרות"}
           </button>
         </div>
+        <div className="prefs-live-feedback">
+          {error && (
+            <div className="error" role="alert">
+              {error}
+              <button
+                className="secondary"
+                disabled={allSaving}
+                onClick={() => onReload?.()}
+              >
+                בדיקת הגרסה השמורה
+              </button>
+            </div>
+          )}
+          {saved && !dirty && (
+            <div className="success" role="status">
+              <Check size={18} /> ההגדרות נשמרו בהצלחה
+            </div>
+          )}
+          {conflict && (
+            <div role="alert">
+              ההגדרות השתנו במקום אחר. הטיוטה שלך נשמרה כאן.
+              <button
+                className="secondary"
+                disabled={allSaving}
+                onClick={() => {
+                  setDraft(normalizePrefs(value));
+                  setBase(normalizePrefs(value));
+                  setBaseVersion(version);
+                  setError("");
+                  onReload?.();
+                }}
+              >
+                ביטול וטעינת הגרסה המעודכנת
+              </button>
+            </div>
+          )}
+        </div>
       </section>
-      <section className="panel prefs-editor">
+      <fieldset
+        disabled={allSaving}
+        className="panel prefs-editor"
+        aria-busy={allSaving}
+      >
         <div className="prefs-tabs" role="group" aria-label="אפשרויות התאמה">
           {tabs.map(([id, label, Icon]) => (
             <button
@@ -275,7 +350,9 @@ export default function Preferences({
                   </label>
                   <div>
                     <button
-                      aria-label={"הזזה למעלה " + id}
+                      aria-label={
+                        "הזזה למעלה " + widgets.find((w) => w[0] === id)[1]
+                      }
                       className="secondary"
                       disabled={i === 0}
                       onClick={() => shift(id, -1)}
@@ -283,7 +360,9 @@ export default function Preferences({
                       <ArrowUp size={17} />
                     </button>
                     <button
-                      aria-label={"הזזה למטה " + id}
+                      aria-label={
+                        "הזזה למטה " + widgets.find((w) => w[0] === id)[1]
+                      }
                       className="secondary"
                       disabled={i === p.widgetOrder.length - 1}
                       onClick={() => shift(id, 1)}
@@ -480,8 +559,42 @@ export default function Preferences({
             <RotateCcw size={17} /> שחזור ברירת מחדל
           </button>
           <small>שחזור העיצוב לא מוחק מכשירים או רשומות.</small>
+          {connected && (
+            <button
+              className="secondary"
+              disabled={allSaving || allDirty}
+              onClick={async () => {
+                setSaving(true);
+                setSaved(false);
+                setError("");
+                try {
+                  await onSave(null, baseVersion);
+                  setSaved(true);
+                } catch (e) {
+                  setError(e.message);
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              שימוש קבוע בעיצוב החברה
+            </button>
+          )}
         </div>
-      </section>
+        {admin && (
+          <div hidden={tab !== "workspace"}>
+            <WorkspaceSettings
+              value={workspace}
+              version={workspaceVersion}
+              onSave={onSaveWorkspace}
+              onDirtyChange={setWorkspaceDirty}
+              onSavingChange={setWorkspaceSaving}
+              appearance={normalizePrefs(value)}
+              onReload={onReload}
+            />
+          </div>
+        )}
+      </fieldset>
       <aside className="panel prefs-preview">
         <div className="panel-head">
           <div>
@@ -541,16 +654,6 @@ export default function Preferences({
           </p>
         </div>
       </aside>
-      {error && (
-        <div className="error prefs-feedback" role="alert">
-          {error}
-        </div>
-      )}
-      {saved && !dirty && (
-        <div className="prefs-feedback success" role="status">
-          <Check size={18} /> ההגדרות נשמרו בהצלחה
-        </div>
-      )}
     </div>
   );
 }
