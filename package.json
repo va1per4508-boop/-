@@ -13,12 +13,15 @@
     "test:import": "node tests/importer.mjs",
     "test:legacy": "node tests/legacy.mjs",
     "test:legacy-ui": "node tests/legacy-ui.mjs",
-    "test": "npm run test:database && npm run test:workspace && npm run test:import && npm run test:legacy && npm run test:components",
+    "test": "npm run test:database && npm run test:workspace && npm run test:installer && npm run test:import && npm run test:legacy && npm run test:components",
     "test:workspace": "node tests/workspace-database.mjs",
     "test:components": "node tests/components.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:preferences": "node tests/browser.mjs preferences-ui workspace-ui",
-    "test:ux": "node tests/browser.mjs ux"
+    "test:ux": "node tests/browser.mjs ux",
+    "release:check": "node scripts/install-workspace.mjs --check",
+    "build:release": "node scripts/install-workspace.mjs --apply && vite build",
+    "test:installer": "node tests/installer.mjs"
   },
   "keywords": [],
   "author": "",
@@ -41,6 +44,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "bwip-js": "^4.11.4",
     "jsdom": "^31.3.0",
+    "pg": "^8.23.1",
     "prettier": "^3.9.9",
     "vite": "^8.3.3"
   }

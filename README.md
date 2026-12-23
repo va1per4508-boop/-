@@ -73,3 +73,5 @@ The editor locks during saves, preserves drafts on errors, warns before leaving 
 
 GitHub Actions runs the full set on pushes and pull requests with read-only repository permissions. Browser and embedded PostgreSQL checks do not replace acceptance testing with real Supabase user accounts and physical employee phones before production rollout.
 
+For an authorized release to the existing `rexton-inventory` project, `npm run release:check` performs a read-only schema preflight using the existing server environment. `npm run build:release` installs migration 004 transactionally, verifies RLS and stale-write protection, checks that inventory/profile/audit row counts are unchanged, then builds. Configuration probes are rolled back, and subsequent releases recognize an already-installed migration. The installer is bound to the intended Vercel project and matching Supabase project, verifies TLS certificates, refuses partial schemas, and never logs credentials. Normal `npm run build` does not access the database.
+
